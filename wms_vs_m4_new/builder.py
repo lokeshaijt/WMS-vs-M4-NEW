@@ -4,7 +4,8 @@ Sheets (taken from the uploaded previous WMS_VS_M4_NEW file, which is used as th
   WMS DATA, Sheet1 (julian code -> date, hidden), WMS PIVOT, WMS VS M4, Sheet2, M4 PIVOT, M4 DATA
 
 Logic (matches the manually made report):
-  M4 SYSTEM STOCK  = M4 stock in WH-FG-MDKCBE + WH-FG-MDKCBE2 (FG2 counted as FG)  - Sheet2 adjustment
+  M4 SYSTEM STOCK  = M4 stock in WH-FG-MDKCBE + WH-FG-MDKCBE2 (FG2 counted as FG)
+                     - WMS TRANSFER qty from the M4 Transaction Report (shown in Sheet2)
   PHYSICAL / WMS   = WMS Stock Report pallets received before the generation date
                      + today's dispatched pallets (Warehouse Dispatch report)
   DIFFERENCE       = M4 - WMS
@@ -117,32 +118,28 @@ def read_dispatch(path):
     return out
 
 
-def read_adjustment(path):
-    """Sheet2 adjustment (Item Id, Item_Name, Qty) from a workbook's 'Sheet2' (or first sheet), or a csv."""
+def read_transfer(path):
+    """M4 Transaction Report (WMS TRANSFER) -> {item id: [name, total qty]} to subtract from M4 stock."""
     d = collections.OrderedDict()
     if not path:
         return d
-    if path.lower().endswith(('.csv', '.txt', '.tsv')):
-        import csv
-        with open(path, newline='', encoding='utf-8-sig') as f:
-            sample = f.read(2048)
-            f.seek(0)
-            rows = list(csv.reader(f, delimiter='\t' if '\t' in sample else ','))
-    else:
-        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-        ws = wb['Sheet2'] if 'Sheet2' in wb.sheetnames else wb.worksheets[0]
-        rows = list(ws.iter_rows(values_only=True))
-    for r in rows:
-        if not r or len(r) < 3:
+    ws = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
+    hdr = None
+    for r in ws.iter_rows(values_only=True):
+        if hdr is None:
+            if r and 'Item Id' in r and 'Qty' in r and 'Transaction Type' in r:
+                hdr = {str(k).strip(): i for i, k in enumerate(r) if k}
             continue
-        try:
-            iid = int(float(str(r[0]).strip()))
-        except (TypeError, ValueError):
+        if not r or not isinstance(r[hdr['Item Id']], (int, float)):
             continue
-        q = _num(r[2])
-        if q:
-            d[iid] = [str(r[1] or '').strip(), q]
-    return d
+        if str(r[hdr['Transaction Type']] or '').strip().upper() != 'WMS TRANSFER':
+            continue
+        iid = int(r[hdr['Item Id']])
+        p = d.setdefault(iid, [str(r[hdr['Item_Name']] or '').strip() if 'Item_Name' in hdr else '', 0])
+        p[1] += _num(r[hdr['Qty']])
+    if hdr is None:
+        raise ValueError('Transaction Report: header row with Transaction Type / Item Id / Qty not found')
+    return collections.OrderedDict(sorted(d.items()))
 
 
 # ---------------------------------------------------------------- workbook helpers
@@ -165,10 +162,10 @@ def _write(sh, row, vals, styles):
 
 
 # ---------------------------------------------------------------- main
-def build(template, m4, wms, out, gen_date, dispatch=None, adjustment=None):
+def build(template, m4, wms, out, gen_date, dispatch=None, transfer=None):
     """template: previous WMS_VS_M4_NEW .xlsx; m4: M4 lot-wise Stock Report (or Stock Report Summary);
     wms: WMS Stock Report; dispatch: today's Warehouse Dispatch report (optional);
-    adjustment: dict {item id: [name, qty]} or a file path for Sheet2 (optional);
+    transfer: M4 Transaction Report (WMS TRANSFER) - its qty is subtracted from M4 stock via Sheet2 (optional);
     gen_date: datetime.date - WMS pallets received on/after this date are not counted."""
     if isinstance(gen_date, datetime.datetime):
         gen_date = gen_date.date()
@@ -181,7 +178,7 @@ def build(template, m4, wms, out, gen_date, dispatch=None, adjustment=None):
     m4rows = read_m4(m4)
     wrows, skipped = read_wms(wms, gen_date)
     drows = read_dispatch(dispatch)
-    s2 = adjustment if isinstance(adjustment, dict) else read_adjustment(adjustment)
+    s2 = read_transfer(transfer)
 
     piv = collections.OrderedDict()
     for iid, nm, uom, q, side, _ in sorted(m4rows, key=lambda x: (x[0], x[4])):
@@ -214,7 +211,7 @@ def build(template, m4, wms, out, gen_date, dispatch=None, adjustment=None):
     sh.cell(n, 3, f'=SUM(C4:C{n - 1})')
     sh.auto_filter.ref = f'A3:D{n}'
 
-    # ---- Sheet2: adjustment subtracted from M4 FG stock
+    # ---- Sheet2: WMS TRANSFER qty per item (Transaction Report), subtracted from M4 FG stock
     sh = wb['Sheet2']
     st = _styles(sh, 2, 3)
     _clear(sh, 2)
@@ -288,7 +285,8 @@ def build(template, m4, wms, out, gen_date, dispatch=None, adjustment=None):
         'items': len(order),
         'items with difference': sum(1 for i in items if diff(i) != 0),
         'M4 FG stock': round(m4_fg),
-        'Sheet2 adjustment': round(adj),
+        'WMS TRANSFER qty subtracted (Sheet2)': round(adj),
+        'WMS TRANSFER items': len(s2),
         'M4 SYSTEM STOCK': round(m4_fg - adj),
         'PHYSICAL / WMS STOCK': round(wms_tot),
         'DIFFERENCE': round(m4_fg - adj - wms_tot),

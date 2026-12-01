@@ -10,10 +10,10 @@ from the day's M4 and WMS exports.
 | M4 stock | M4 *Stock Report* (lot-wise) — or *Stock Report Summary* |
 | WMS stock | WMS *Stock Report* (item_code, item_name, bin_no, total_cfc, pallet_no, …, receiving_date) |
 | Dispatch (optional) | *Warehouse Dispatch Based on Date Report* for today |
-| Sheet2 (optional) | adjustment list Item Id / Item_Name / Qty — upload a workbook with a Sheet2 or a csv, or type rows in the table |
+| WMS transfer (optional) | M4 *Transaction Report*, Transaction Type **WMS TRANSFER** — Qty per item is listed in Sheet2 and subtracted from M4 |
 
 ## Logic
-- **M4 SYSTEM STOCK** = M4 PRODUCT stock in WH-FG-MDKCBE + WH-FG-MDKCBE2 − Sheet2 qty
+- **M4 SYSTEM STOCK** = M4 PRODUCT stock in WH-FG-MDKCBE + WH-FG-MDKCBE2 − WMS TRANSFER qty (Transaction Report, shown in Sheet2)
 - **PHYSICAL / WMS STOCK** = WMS pallets received before the generation date + pallets dispatched today
 - **DIFFERENCE** = M4 − WMS
 - **PZ - SYSTEM** = M4 stock in WH-PZ1-MDKCBE (+ WH-PZ1-MDKCBE2), CFC/BAG units only
@@ -28,7 +28,7 @@ streamlit run app.py
 
 Command line:
 ```bash
-python -m wms_vs_m4_new template=prev.xlsx m4=Stock_Report.xlsx wms=WMS_Stock.xlsx dispatch=Dispatch.xlsx date=01-12-2026 out=WMS_VS_M4_NEW_01-12-2026.xlsx
+python -m wms_vs_m4_new template=prev.xlsx m4=Stock_Report.xlsx wms=WMS_Stock.xlsx dispatch=Dispatch.xlsx transfer=Transaction_Report.xlsx date=01-12-2026 out=WMS_VS_M4_NEW_01-12-2026.xlsx
 ```
 
 ## Deploy on Streamlit Community Cloud

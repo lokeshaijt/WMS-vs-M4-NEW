@@ -6,6 +6,7 @@ LABELS = {
     'm4': 'M4 Stock Report (lot-wise) or Stock Report Summary',
     'wms': 'WMS Stock Report',
     'dispatch': 'Warehouse Dispatch Based on Date report',
+    'transfer': 'M4 Transaction Report (WMS TRANSFER)',
 }
 
 
@@ -21,6 +22,8 @@ def identify(path):
         for r in wb.worksheets[0].iter_rows(max_row=12, values_only=True):
             rows.append({str(v).strip().lower() for v in r if v not in (None, '')})
         flat = set().union(*rows) if rows else set()
+        if {'transaction type', 'item id', 'qty'} <= flat:
+            return 'transfer'
         if 'warehouse_name' in flat and ('item id' in flat or 'itemid' in flat):
             return 'm4'
         if rows and {'pallet_no', 'dispatch_date'} <= rows[0]:
