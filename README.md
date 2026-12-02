@@ -18,6 +18,7 @@ from the day's M4 and WMS exports.
 - **DIFFERENCE** = M4 − WMS
 - **PZ - SYSTEM** = M4 stock in WH-PZ1-MDKCBE (+ WH-PZ1-MDKCBE2), CFC/BAG units only
 - **pdn entry qty** = IF((DIFFERENCE + PZ) < 0, DIFFERENCE + PZ, 0)
+- WMS item 603 *INDUS 12/100 DC ENV TBGS* is booked as 19190 *INDUS 12/100 DC ENV TBGS(BLEND 786)* (`WMS_ITEM_MAP` in builder.py)
 - Rows sorted by DIFFERENCE ascending. Formulas recalculate when the file is opened in Excel.
 
 ## Run locally

@@ -24,6 +24,8 @@ PZ_WH = ('WH-PZ1-MDKCBE', 'WH-PZ1-MDKCBE2')
 PZ_UOMS = {'CFC', 'BAG'}            # finished-goods units only (PZ also holds PM / loose stock)
 PM_WORDS = {'ENV', 'CFC', 'CTN', 'TAG', 'TRAY', 'POUCH', 'LAMINATED', 'LABEL', 'STICKER', 'LINER', 'SLEEVE',
             'LEAFLET', 'INNER', 'POLY', 'BOPP', 'FILTER', 'DIVIDER', 'BLEND', 'BOX', 'SHRINK', 'TEAR', 'GUM'}
+# WMS item codes booked under the wrong item -> (M4 item id, name)
+WMS_ITEM_MAP = {603: (19190, 'INDUS 12/100 DC ENV TBGS(BLEND 786)')}
 TEMPLATE_SHEETS = ('WMS DATA', 'Sheet1', 'WMS PIVOT', 'WMS VS M4', 'Sheet2', 'M4 PIVOT', 'M4 DATA')
 LOT_HEADERS = ['Lot_Code', 'Item Id', 'Item_Name', 'Item_Type_Name', 'Item_Group_Name', 'Qty', 'UOM_Name', 'Rate', 'Amount',
                'Lot_No', 'Status', 'Is Approved', 'Location_Name', 'Warehouse_Name', 'Lot_Entry_Date', 'Stock In KGS']
@@ -101,7 +103,10 @@ def read_wms(path, gen_date):
         if isinstance(rd, datetime.datetime) and rd.date() >= gen_date:
             skipped.append(r)
         else:
-            keep.append(tuple(r[:9]) + (None,) * (9 - len(r[:9])))
+            row = list(r[:9]) + [None] * (9 - len(r[:9]))
+            if int(row[0]) in WMS_ITEM_MAP:
+                row[0], row[1] = WMS_ITEM_MAP[int(row[0])]
+            keep.append(tuple(row))
     return keep, skipped
 
 
@@ -114,7 +119,8 @@ def read_dispatch(path):
     out = []
     for r in ws.iter_rows(min_row=2, values_only=True):
         if r and len(r) > 5 and isinstance(r[2], (int, float)):
-            out.append((int(r[2]), r[3], None, _num(r[5]), r[0], None, None, r[4], None))
+            iid, nm = WMS_ITEM_MAP.get(int(r[2]), (int(r[2]), r[3]))
+            out.append((iid, nm, None, _num(r[5]), r[0], None, None, r[4], None))
     return out
 
 
