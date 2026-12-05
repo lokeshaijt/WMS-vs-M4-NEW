@@ -126,15 +126,18 @@ def read_dispatch(path):
     return out
 
 
-def read_transfer(path):
+def read_transfer(path, gen_date=None):
     """M4 Transaction Report (WMS TRANSFER) -> {item id: [name, total qty]} to subtract from M4 stock."""
     d = collections.OrderedDict()
     if not path:
         return d
     ws = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
     hdr = None
+    period = {}
     for r in ws.iter_rows(values_only=True):
         if hdr is None:
+            if r and r[0] in ('From Date:', 'To Date:'):
+                period[r[0]] = str(r[1]).strip()
             if r and 'Item Id' in r and 'Qty' in r and 'Transaction Type' in r:
                 hdr = {str(k).strip(): i for i, k in enumerate(r) if k}
             continue
@@ -147,6 +150,11 @@ def read_transfer(path):
         p[1] += _num(r[hdr['Qty']])
     if hdr is None:
         raise ValueError('Transaction Report: header row with Transaction Type / Item Id / Qty not found')
+    if gen_date is not None and period:
+        want = gen_date.strftime('%d-%m-%Y')
+        if any(v != want for v in period.values()):
+            raise ValueError(f"Transaction Report is for {period.get('From Date:')} to {period.get('To Date:')}, "
+                             f"expected {want} (the generation date). Export it again for {want}.")
     return collections.OrderedDict(sorted(d.items()))
 
 
@@ -203,7 +211,7 @@ def build(template, m4, wms, out, gen_date, dispatch=None, transfer=None):  # te
     m4rows = read_m4(m4)
     wrows, skipped = read_wms(wms, gen_date)
     drows = read_dispatch(dispatch)
-    s2 = read_transfer(transfer)
+    s2 = read_transfer(transfer, gen_date)
 
     piv = collections.OrderedDict()
     for iid, nm, uom, q, side, _ in sorted(m4rows, key=lambda x: (x[0], x[4])):
