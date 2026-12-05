@@ -15,6 +15,7 @@ Logic (matches the manually made report):
 import collections
 import copy
 import datetime
+import os
 
 import openpyxl
 from openpyxl.utils import get_column_letter as L
@@ -26,6 +27,7 @@ PM_WORDS = {'ENV', 'CFC', 'CTN', 'TAG', 'TRAY', 'POUCH', 'LAMINATED', 'LABEL', '
             'LEAFLET', 'INNER', 'POLY', 'BOPP', 'FILTER', 'DIVIDER', 'BLEND', 'BOX', 'SHRINK', 'TEAR', 'GUM'}
 # WMS item codes booked under the wrong item -> (M4 item id, name)
 WMS_ITEM_MAP = {603: (19190, 'INDUS 12/100 DC ENV TBGS(BLEND 786)')}
+DEFAULT_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'template', 'WMS_VS_M4_NEW_template.xlsx')
 TEMPLATE_SHEETS = ('WMS DATA', 'Sheet1', 'WMS PIVOT', 'WMS VS M4', 'Sheet2', 'M4 PIVOT', 'M4 DATA')
 LOT_HEADERS = ['Lot_Code', 'Item Id', 'Item_Name', 'Item_Type_Name', 'Item_Group_Name', 'Qty', 'UOM_Name', 'Rate', 'Amount',
                'Lot_No', 'Status', 'Is Approved', 'Location_Name', 'Warehouse_Name', 'Lot_Entry_Date', 'Stock In KGS']
@@ -167,20 +169,37 @@ def _write(sh, row, vals, styles):
             x._style = copy.copy(styles[c - 1])
 
 
+def _fill_julian(sh, gen_date):
+    """Sheet1: julian code (YYDDD) -> date, used by WMS DATA 'DATE OF PDN'. Years 2024 .. next year."""
+    if sh.max_row > 1:
+        sh.delete_rows(1, sh.max_row)
+    d = datetime.date(2024, 1, 1)
+    end = datetime.date(gen_date.year + 1, 12, 31)
+    r = 1
+    while d <= end:
+        sh.cell(r, 1, int(f'{d:%y}{d.timetuple().tm_yday:03d}'))
+        c = sh.cell(r, 2, datetime.datetime(d.year, d.month, d.day))
+        c.number_format = 'dd-mm-yyyy'
+        d += datetime.timedelta(days=1)
+        r += 1
+    sh.sheet_state = 'hidden'
+
+
 # ---------------------------------------------------------------- main
-def build(template, m4, wms, out, gen_date, dispatch=None, transfer=None):
-    """template: previous WMS_VS_M4_NEW .xlsx; m4: M4 lot-wise Stock Report (or Stock Report Summary);
+def build(template, m4, wms, out, gen_date, dispatch=None, transfer=None):  # template may be None
+    """template: optional - a previous WMS_VS_M4_NEW .xlsx for formats (default: the blank template bundled with the code); m4: M4 lot-wise Stock Report (or Stock Report Summary);
     wms: WMS Stock Report; dispatch: today's Warehouse Dispatch report (optional);
     transfer: M4 Transaction Report (WMS TRANSFER) - its qty is subtracted from M4 stock via Sheet2 (optional);
     gen_date: datetime.date - WMS pallets received on/after this date are not counted."""
     if isinstance(gen_date, datetime.datetime):
         gen_date = gen_date.date()
-    wb = openpyxl.load_workbook(template)
+    wb = openpyxl.load_workbook(template or DEFAULT_TEMPLATE)
     missing = [s for s in TEMPLATE_SHEETS if s not in wb.sheetnames]
     if missing:
         raise ValueError(f'template is missing sheet(s): {", ".join(missing)}')
     wb._external_links = []                                   # old links to other workbooks are not needed
 
+    _fill_julian(wb['Sheet1'], gen_date)
     m4rows = read_m4(m4)
     wrows, skipped = read_wms(wms, gen_date)
     drows = read_dispatch(dispatch)

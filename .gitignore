@@ -7,3 +7,5 @@ data/
 *.xlsx
 *.xls
 *.tsv
+# the blank report template (formats only, no data) is part of the code
+!wms_vs_m4_new/template/WMS_VS_M4_NEW_template.xlsx

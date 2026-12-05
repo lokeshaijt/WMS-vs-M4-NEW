@@ -6,11 +6,13 @@ from the day's M4 and WMS exports.
 ## Uploads
 | Box | File |
 |---|---|
-| Template | previous WMS_VS_M4_NEW .xlsx (formats + Sheet1 julian-code table) |
 | M4 stock | M4 *Stock Report* (lot-wise) — or *Stock Report Summary* |
 | WMS stock | WMS *Stock Report* (item_code, item_name, bin_no, total_cfc, pallet_no, …, receiving_date) |
 | Dispatch (optional) | *Warehouse Dispatch Based on Date Report* for today |
 | WMS transfer (optional) | M4 *Transaction Report*, Transaction Type **WMS TRANSFER** — Qty per item is listed in Sheet2 and subtracted from M4 |
+
+The report layout comes from `wms_vs_m4_new/template/WMS_VS_M4_NEW_template.xlsx` (formats only, no data);
+the Sheet1 julian-code → date table is generated.
 
 ## Logic
 - **M4 SYSTEM STOCK** = M4 PRODUCT stock in WH-FG-MDKCBE + WH-FG-MDKCBE2 − WMS TRANSFER qty (Transaction Report, shown in Sheet2)
@@ -29,7 +31,7 @@ streamlit run app.py
 
 Command line:
 ```bash
-python -m wms_vs_m4_new template=prev.xlsx m4=Stock_Report.xlsx wms=WMS_Stock.xlsx dispatch=Dispatch.xlsx transfer=Transaction_Report.xlsx date=01-12-2026 out=WMS_VS_M4_NEW_01-12-2026.xlsx
+python -m wms_vs_m4_new m4=Stock_Report.xlsx wms=WMS_Stock.xlsx dispatch=Dispatch.xlsx transfer=Transaction_Report.xlsx date=01-12-2026 out=WMS_VS_M4_NEW_01-12-2026.xlsx
 ```
 
 ## Deploy on Streamlit Community Cloud
